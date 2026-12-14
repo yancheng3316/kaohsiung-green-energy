@@ -2,15 +2,16 @@ name: Kaohsiung SolarEdge Auto Reporter
 
 # 觸發條件設定
 on:
-  # 1. 支援外部免費服務 (如 cron-job.org) 透過 API 精準觸發
+  # 1. 支援外部免費服務 (如 cron-job.org) 透過 API 觸發
   repository_dispatch:
     types: [trigger_send_data]
 
-  # 2. 保留 GitHub 原生 Cron 排程 (每 15 分鐘一次，作為自動備援)
+  # 2. 台灣時間 06:00 ~ 18:59 (UTC 22:00 ~ 10:59) 每 30 分鐘執行一次
+  #    每月約 1,400 次，低於 SolarEdge V2 Free 方案每月 2,000 次額度
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '*/30 22-23,0-10 * * *'
 
-  # 3. 允許在 GitHub 網頁 Actions 頁面手動點擊按鈕執行
+  # 3. 允許在 GitHub Actions 網頁手動點擊執行
   workflow_dispatch:
 
 jobs:
@@ -40,7 +41,8 @@ jobs:
       - name: Run Solar Data Upload Script
         env:
           SOLAREDGE_SITE_ID: ${{ secrets.SOLAREDGE_SITE_ID }}
-          SOLAREDGE_API_KEY: ${{ secrets.SOLAREDGE_API_KEY }}
+          SOLAREDGE_CLIENT_ID: ${{ secrets.SOLAREDGE_CLIENT_ID }}
+          SOLAREDGE_CLIENT_SECRET: ${{ secrets.SOLAREDGE_CLIENT_SECRET }}
           KEMS_API_KEY: ${{ secrets.KEMS_API_KEY }}
           UBID: ${{ secrets.UBID }}
         run: |
