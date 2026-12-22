@@ -37,6 +37,17 @@ base_headers = {
 
 
 def extract_kw_kwh(data: dict):
+    # 相容 SolarEdge V2 新版 overview 結構
+    production = data.get("production")
+    if isinstance(production, dict):
+        total_wh = production.get("total")
+        if total_wh is not None:
+            kwh = round(float(total_wh) / 1000.0, 2)
+            # 若 V2 overview 未提供即時功率，先以 0.0 代替（避免額外消耗 API 額度）
+            kw = 0.0
+            return kw, kwh
+
+    # 相容舊版或備用結構
     overview = data.get("overview") if isinstance(data.get("overview"), dict) else data
     if isinstance(overview, dict):
         cur_w = (overview.get("currentPower") or {}).get("power")
@@ -45,6 +56,7 @@ def extract_kw_kwh(data: dict):
             kw = round(float(cur_w or 0.0) / 1000.0, 2)
             kwh = round(float(day_wh or 0.0) / 1000.0, 2)
             return kw, kwh
+
     raise KeyError("回傳 JSON 欄位與預設結構不同，請查看上方印出的原始內容。")
 
 
