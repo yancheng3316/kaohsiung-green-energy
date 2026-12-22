@@ -41,8 +41,7 @@ jobs:
       - name: Run Solar Data Upload Script
         env:
           SOLAREDGE_SITE_ID: ${{ secrets.SOLAREDGE_SITE_ID }}
-          SOLAREDGE_CLIENT_ID: ${{ secrets.SOLAREDGE_CLIENT_ID }}
-          SOLAREDGE_CLIENT_SECRET: ${{ secrets.SOLAREDGE_CLIENT_SECRET }}
+          SOLAREDGE_API_KEY: ${{ secrets.SOLAREDGE_API_KEY }}
           KEMS_API_KEY: ${{ secrets.KEMS_API_KEY }}
           UBID: ${{ secrets.UBID }}
         run: |
