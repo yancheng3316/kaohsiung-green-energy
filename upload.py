@@ -1,6 +1,5 @@
 import urllib.request
 import urllib.error
-import urllib.parse
 import json
 import time
 import os
@@ -8,14 +7,8 @@ import sys
 import traceback
 from datetime import datetime, timezone, timedelta
 
-# --- 1. 從環境變數 (GitHub Secrets) 讀取金鑰與設定 ---
-required_vars = [
-    "SOLAREDGE_SITE_ID",
-    "SOLAREDGE_CLIENT_ID",
-    "SOLAREDGE_CLIENT_SECRET",
-    "KEMS_API_KEY",
-    "UBID",
-]
+# --- 1. 讀取 GitHub Secrets ---
+required_vars = ["SOLAREDGE_SITE_ID", "SOLAREDGE_API_KEY", "KEMS_API_KEY", "UBID"]
 missing_vars = [name for name in required_vars if not os.environ.get(name)]
 
 if missing_vars:
@@ -23,20 +16,16 @@ if missing_vars:
     sys.exit(1)
 
 SOLAREDGE_SITE_ID = os.environ["SOLAREDGE_SITE_ID"].strip()
-SOLAREDGE_CLIENT_ID = os.environ["SOLAREDGE_CLIENT_ID"].strip()
-SOLAREDGE_CLIENT_SECRET = os.environ["SOLAREDGE_CLIENT_SECRET"].strip()
+SOLAREDGE_API_KEY = os.environ["SOLAREDGE_API_KEY"].strip()
 KEMS_API_KEY = os.environ["KEMS_API_KEY"].strip()
 UBID = os.environ["UBID"].strip()
 
-# 若有指定不同的 V2 Token 網址或站點端點，可在 Secrets 或環境變數設定覆蓋
-TOKEN_URL = os.environ.get(
-    "SOLAREDGE_TOKEN_URL",
-    "https://monitoringapi.solaredge.com/v2/oauth2/token",
-).strip()
+# 若有指定不同 V2 端點或標頭名稱，可在環境變數覆蓋
 SITE_OVERVIEW_URL = os.environ.get(
     "SOLAREDGE_SITE_URL",
     f"https://monitoringapi.solaredge.com/v2/sites/{SOLAREDGE_SITE_ID}/overview",
 ).strip()
+API_KEY_HEADER = os.environ.get("SOLAREDGE_API_KEY_HEADER", "X-API-Key").strip()
 
 FCID = "1"
 TYPE_D = "FS1"
@@ -48,7 +37,6 @@ base_headers = {
 
 
 def extract_kw_kwh(data: dict):
-    """嘗試擷取目前功率 (kW) 與當日發電量 (kWh)，若欄位不同會提示原始內容。"""
     overview = data.get("overview") if isinstance(data.get("overview"), dict) else data
     if isinstance(overview, dict):
         cur_w = (overview.get("currentPower") or {}).get("power")
@@ -60,43 +48,17 @@ def extract_kw_kwh(data: dict):
     raise KeyError("回傳 JSON 欄位與預設結構不同，請查看上方印出的原始內容。")
 
 
-# --- 2. 取得 V2 Access Token 並抓取站點資料 ---
-print("正在取得 SolarEdge V2 存取權杖...")
+# --- 2. 從 SolarEdge V2 讀取發電數據 ---
+print("正在從 SolarEdge V2 讀取發電數據...")
 try:
-    token_data = urllib.parse.urlencode({
-        "grant_type": "client_credentials",
-        "client_id": SOLAREDGE_CLIENT_ID,
-        "client_secret": SOLAREDGE_CLIENT_SECRET,
-        "scope": "SITE_DATA",
-    }).encode("utf-8")
-
-    token_req = urllib.request.Request(
-        TOKEN_URL,
-        data=token_data,
-        headers={
-            **base_headers,
-            "Content-Type": "application/x-www-form-urlencoded",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(token_req, timeout=30) as resp:
-        raw_token = resp.read().decode("utf-8", errors="replace")
-
-    token_json = json.loads(raw_token)
-    access_token = token_json.get("access_token")
-    if not access_token:
-        print(f"❌ 無法取得 access_token，原始回應前 500 字：{raw_token[:500]}")
-        sys.exit(1)
-
-    print("正在從 SolarEdge V2 讀取發電數據...")
-    site_req = urllib.request.Request(
+    req = urllib.request.Request(
         SITE_OVERVIEW_URL,
         headers={
             **base_headers,
-            "Authorization": f"Bearer {access_token}",
+            API_KEY_HEADER: SOLAREDGE_API_KEY,
         },
     )
-    with urllib.request.urlopen(site_req, timeout=30) as resp:
+    with urllib.request.urlopen(req, timeout=30) as resp:
         raw_se = resp.read().decode("utf-8", errors="replace")
 
     print(f"V2 原始回應前 500 字：{raw_se[:500]}")
@@ -116,7 +78,7 @@ except Exception:
     traceback.print_exc()
     sys.exit(1)
 
-# --- 3. 打包資料並傳送至高雄綠能平台 ---
+# --- 3. 打包並傳送至高雄綠能平台 ---
 payload = {
     "UBID": UBID,
     "FCID": FCID,
@@ -143,7 +105,6 @@ post_req = urllib.request.Request(
     },
 )
 
-# --- 4. 傳送資料（含 3 次自動重試機制） ---
 MAX_RETRIES = 3
 RETRY_DELAY = 5
 sent_ok = False
